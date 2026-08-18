@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width,
+                 initial-scale=1.0,
+                 maximum-scale=1.0,
+                 user-scalable=no"
+    >
+
+    <title>正在打开应用</title>
+
+    <!-- Telegram Mini App 官方 SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+    <style>
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+        }
+
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+
+            background: #17212b;
+            color: #ffffff;
+
+            font-family:
+                Arial,
+                "Microsoft YaHei",
+                sans-serif;
+
+            overflow: hidden;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 30px;
+        }
+
+        .spinner {
+            width: 34px;
+            height: 34px;
+
+            margin: 0 auto 16px;
+
+            border: 3px solid rgba(255, 255, 255, 0.18);
+            border-top-color: #ffffff;
+
+            border-radius: 50%;
+
+            animation: spin 0.65s linear infinite;
+        }
+
+        @keyframes spin {
+
+            to {
+                transform: rotate(360deg);
+            }
+
+        }
+
+        #status {
+            font-size: 15px;
+            opacity: 0.85;
+        }
+
+        #retry {
+            display: none;
+
+            margin-top: 18px;
+            padding: 13px 28px;
+
+            border: 0;
+            border-radius: 10px;
+
+            background: #2aabee;
+            color: #ffffff;
+
+            font-size: 16px;
+            font-weight: 600;
+
+            cursor: pointer;
+        }
+
+    </style>
+</head>
+
+
+<body>
+
+
+<div class="loading">
+
+    <div class="spinner"></div>
+
+    <div id="status">
+        正在打开应用…
+    </div>
+
+    <button
+        id="retry"
+        type="button"
+    >
+        重新进入
+    </button>
+
+</div>
+
+
+<script>
+
+(() => {
+
+    /*
+     * =====================================================
+     * 唯一允许跳转的目标
+     * =====================================================
+     */
+
+    const TARGET =
+        "https://t.me/MK888bot?start=50101169_B";
+
+
+    /*
+     * =====================================================
+     * Telegram Mini App
+     * =====================================================
+     */
+
+    const tg =
+        window.Telegram &&
+        window.Telegram.WebApp
+            ? window.Telegram.WebApp
+            : null;
+
+
+    /*
+     * =====================================================
+     * 页面元素
+     * =====================================================
+     */
+
+    const status =
+        document.getElementById("status");
+
+    const retry =
+        document.getElementById("retry");
+
+
+    /*
+     * =====================================================
+     * 状态控制
+     * =====================================================
+     */
+
+    let lastLaunchTime = 0;
+
+    let retryTimer = null;
+
+    let closeTimer = null;
+
+
+    /*
+     * 防止 focus、visibilitychange、pageshow
+     * 同时触发多个跳转请求。
+     */
+    const DEBOUNCE_MS = 700;
+
+
+    /*
+     * =====================================================
+     * Telegram 初始化
+     * =====================================================
+     */
+
+    if (tg) {
+
+        try {
+
+            tg.ready();
+
+        } catch (e) {}
+
+
+        try {
+
+            if (
+                typeof tg.disableClosingConfirmation
+                === "function"
+            ) {
+
+                tg.disableClosingConfirmation();
+
+            }
+
+        } catch (e) {}
+
+    }
+
+
+    /*
+     * =====================================================
+     * 清除计时器
+     * =====================================================
+     */
+
+    function clearTimers() {
+
+        if (retryTimer) {
+
+            clearTimeout(retryTimer);
+
+            retryTimer = null;
+
+        }
+
+
+        if (closeTimer) {
+
+            clearTimeout(closeTimer);
+
+            closeTimer = null;
+
+        }
+
+    }
+
+
+    /*
+     * =====================================================
+     * 恢复页面状态
+     * =====================================================
+     */
+
+    function resetUI() {
+
+        status.textContent =
+            "正在打开应用…";
+
+        retry.style.display =
+            "none";
+
+    }
+
+
+    /*
+     * =====================================================
+     * 执行跳转
+     * =====================================================
+     */
+
+    function launch(force = false) {
+
+        const now =
+            Date.now();
+
+
+        /*
+         * 当前页面 700ms 内不重复执行。
+         *
+         * 不使用 localStorage，
+         * 所以下一次重新打开不会受到上一次影响。
+         */
+
+        if (
+            !force &&
+            now - lastLaunchTime < DEBOUNCE_MS
+        ) {
+
+            return;
+
+        }
+
+
+        lastLaunchTime =
+            now;
+
+
+        clearTimers();
+
+        resetUI();
+
+
+        /*
+         * =================================================
+         * Telegram Mini App 环境
+         * =================================================
+         */
+
+        if (
+            tg &&
+            typeof tg.openTelegramLink ===
+            "function"
+        ) {
+
+            try {
+
+                /*
+                 * 立即打开完整邀请链接
+                 */
+                tg.openTelegramLink(
+                    TARGET
+                );
+
+
+                /*
+                 * Telegram 打开目标后，
+                 * 稍后关闭残留 Mini App。
+                 *
+                 * 这样用户再次点击“打开应用”
+                 * 时不容易卡在旧页面。
+                 */
+
+                closeTimer =
+                    setTimeout(() => {
+
+                        try {
+
+                            if (
+                                tg &&
+                                typeof tg.close ===
+                                "function"
+                            ) {
+
+                                tg.close();
+
+                            }
+
+                        } catch (e) {}
+
+                    }, 900);
+
+
+                /*
+                 * 如果 Telegram 没有正常响应，
+                 * 页面仍停留在前台，
+                 * 1.8 秒后出现重新进入按钮。
+                 */
+
+                retryTimer =
+                    setTimeout(() => {
+
+                        if (
+                            document.visibilityState ===
+                            "visible"
+                        ) {
+
+                            status.textContent =
+                                "连接较慢，请重新进入";
+
+                            retry.style.display =
+                                "inline-block";
+
+                        }
+
+                    }, 1800);
+
+
+                return;
+
+            } catch (e) {
+
+                fallback();
+
+                return;
+
+            }
+
+        }
+
+
+        /*
+         * =================================================
+         * SDK 不可用
+         * =================================================
+         */
+
+        fallback();
+
+    }
+
+
+    /*
+     * =====================================================
+     * 备用跳转
+     * =====================================================
+     *
+     * 注意：
+     *
+     * 备用方式依然只使用完整邀请链接：
+     *
+     * https://t.me/MK888bot?start=50101169_B
+     *
+     * 没有官网地址。
+     * 没有删除 start 参数。
+     */
+
+    function fallback() {
+
+        try {
+
+            window.location.replace(
+                TARGET
+            );
+
+        } catch (e) {
+
+            window.location.href =
+                TARGET;
+
+        }
+
+    }
+
+
+    /*
+     * =====================================================
+     * 手动重新进入
+     * =====================================================
+     */
+
+    retry.addEventListener(
+        "click",
+        () => {
+
+            lastLaunchTime = 0;
+
+            launch(true);
+
+        }
+    );
+
+
+    /*
+     * =====================================================
+     * Telegram 恢复 Mini App
+     * =====================================================
+     */
+
+    document.addEventListener(
+        "visibilitychange",
+        () => {
+
+            if (
+                document.visibilityState ===
+                "visible"
+            ) {
+
+                setTimeout(() => {
+
+                    launch();
+
+                }, 80);
+
+            }
+
+        }
+    );
+
+
+    /*
+     * =====================================================
+     * Telegram Desktop /
+     * 部分 Android WebView
+     * =====================================================
+     */
+
+    window.addEventListener(
+        "focus",
+        () => {
+
+            setTimeout(() => {
+
+                launch();
+
+            }, 100);
+
+        }
+    );
+
+
+    /*
+     * =====================================================
+     * iPhone /
+     * WebView 缓存恢复
+     * =====================================================
+     */
+
+    window.addEventListener(
+        "pageshow",
+        event => {
+
+            if (
+                event.persisted
+            ) {
+
+                setTimeout(() => {
+
+                    launch();
+
+                }, 80);
+
+            }
+
+        }
+    );
+
+
+    /*
+     * =====================================================
+     * 第一次进入立即跳转
+     * =====================================================
+     */
+
+    requestAnimationFrame(() => {
+
+        launch(true);
+
+    });
+
+
+})();
+
+</script>
+
+
+</body>
+
+</html>
